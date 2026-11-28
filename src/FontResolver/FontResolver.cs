@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using FontResolution.FileResolution;
 using FontResolution.Parsing;
 
@@ -7,6 +8,12 @@ public static class FontResolver
 {
     private static readonly object InitializationLock = new();
     private static readonly object CacheLock = new();
+
+    private static readonly StringComparer PathComparer =
+        RuntimeInformation.IsOSPlatform(OSPlatform.Linux)
+        || RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
+            ? StringComparer.Ordinal
+            : StringComparer.OrdinalIgnoreCase;
 
     private static FontFileResolver? _fontFileResolver;
     private static List<FontMetadata>? _fontMetadataCache;
@@ -95,7 +102,7 @@ public static class FontResolver
 
             // The platform lists and the directory scan return the same files, parse each only once
             var newCache = fontInfos
-                .GroupBy(fontInfo => fontInfo.FilePath, StringComparer.OrdinalIgnoreCase)
+                .GroupBy(fontInfo => fontInfo.FilePath, PathComparer)
                 .Select(group => group.First())
                 .Select(fontInfo =>
                 {
