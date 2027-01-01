@@ -10,6 +10,11 @@
       "description": "PDFsharp switched from MIT to AGPL-3.0 with 6.5.0, stay on the last MIT release",
       "matchPackageNames": ["PDFsharp", "PDFsharp-MigraDoc"],
       "enabled": false
+    },
+    {
+      "description": "Version 11 doesn't support .NET 8 and 9",
+      "matchPackageNames": ["System.Security.Cryptography.Pkcs"],
+      "allowedVersions": "<11"
     }
   ]
 }

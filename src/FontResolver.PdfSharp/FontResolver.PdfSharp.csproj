@@ -39,8 +39,8 @@
     <PackageReference Include="Microsoft.Win32.Registry" Version="5.0.0" />
     <!-- PDFsharp switched from MIT to AGPL-3.0 with 6.5.0, stay on the last MIT release -->
     <PackageReference Include="PDFsharp" Version="6.2.4" />
-    <!-- PDFsharp depends on 8.0.1, which has known vulnerabilities -->
-    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
+    <!-- PDFsharp depends on 8.0.1, which has known vulnerabilities, and 11 doesn't support .NET 8 and 9 -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup>
