@@ -4,7 +4,7 @@
 
 ### Changed
 
-- `System.Security.Cryptography.Pkcs` updated from 8.0.1 to 10.0.15, PDFsharp 6.2.4 depends on the vulnerable 8.0.1
+- `System.Security.Cryptography.Pkcs` updated from 8.0.1 to 10.0.16, PDFsharp 6.2.4 depends on the vulnerable 8.0.1
 - PDFsharp stays on 6.2.4, the last MIT release, as PDFsharp switched to AGPL-3.0 with 6.5.0
 - `ClearCache()` and `RegisterCustomFontDirectory()` wait for a running font scan to finish
 
