@@ -8,9 +8,9 @@
     <RootNamespace>FontResolution</RootNamespace>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
     <PackageId>FontResolver</PackageId>
-    <Version>2.1.0</Version>
+    <Version>2.2.0</Version>
     <!-- Keep it for all of 2.x, changing it breaks strong-named references on .NET Framework -->
-    <AssemblyVersion>2.1.0.0</AssemblyVersion>
+    <AssemblyVersion>2.2.0.0</AssemblyVersion>
     <SignAssembly>true</SignAssembly>
     <AssemblyOriginatorKeyFile>../FontResolver.snk</AssemblyOriginatorKeyFile>
     <Authors>Lukas Dürrenberger</Authors>
