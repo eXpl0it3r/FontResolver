@@ -6,6 +6,10 @@
 
 - The assemblies are strong-named, so strong-named .NET Framework libraries can reference them. On .NET Framework, everything built against an unsigned version needs a rebuild
 
+### Fixed
+
+- Only the needed parts of a font file are read, which makes the font scan faster
+
 ## [2.1.0] - 2027-01-01
 
 The API is the same as in 2.0.0, but some requests return a different font, so generated PDFs can look different.

@@ -1,47 +1,24 @@
-using System.Buffers;
-
 namespace FontResolution.Parsing;
 
 internal static class FontParser
 {
+    private const int FontHeaderLength = 12;
+    private const int TableRecordLength = 16;
+
+    // The OS/2 table up to and including fsSelection
+    private const int Os2DataLength = 64;
+
     public static FontMetadata? ExtractFontMetadata(string fontFilePath)
     {
         try
         {
             using var fs = new FileStream(fontFilePath, FileMode.Open, FileAccess.Read);
-            if (fs.Length > int.MaxValue)
+            var metadata = ParseFontMetadata(fs);
+            if (metadata is not null)
             {
-                return null;
+                metadata.FilePath = fontFilePath;
             }
-
-            var pooledBytes = ArrayPool<byte>.Shared.Rent((int)fs.Length);
-
-            try
-            {
-                // A single read can return less, e.g. on network shares
-                var length = (int)fs.Length;
-                var bytesRead = 0;
-                int read;
-                while (
-                    bytesRead < length
-                    && (read = fs.Read(pooledBytes, bytesRead, length - bytesRead)) > 0
-                )
-                {
-                    bytesRead += read;
-                }
-                var bytes = pooledBytes.AsSpan(0, bytesRead); // Fixed size span view
-
-                var metadata = ParseFontMetadata(bytes);
-                if (metadata is not null)
-                {
-                    metadata.FilePath = fontFilePath;
-                }
-                return metadata;
-            }
-            finally
-            {
-                ArrayPool<byte>.Shared.Return(pooledBytes);
-            }
+            return metadata;
         }
         catch
         {
@@ -49,8 +26,10 @@ internal static class FontParser
         }
     }
 
-    private static FontMetadata? ParseFontMetadata(Span<byte> bytes)
+    private static FontMetadata? ParseFontMetadata(Stream stream)
     {
+        Span<byte> bytes = ReadBytes(stream, 0, FontHeaderLength);
+
         // Read the font header (big-endian)
         var scalarType = BinaryParser.ReadUint32BigEndian(bytes, 0);
 
@@ -69,38 +48,50 @@ internal static class FontParser
         var tableCount = BinaryParser.ReadUint16BigEndian(bytes, 4);
 
         // Find the "name" and "os/2" tables
-        long nameTableOffset = -1;
+        uint? nameTableOffset = null;
+        uint nameTableLength = 0;
         uint? os2TableOffset = null;
-        var tableRecordOffset = 12;
+        var tableRecordOffset = 0;
+        Span<byte> tableRecords = ReadBytes(
+            stream,
+            FontHeaderLength,
+            tableCount * TableRecordLength
+        );
 
         for (var i = 0; i < tableCount; i++)
         {
-            var tag = BinaryParser.ReadAsciiString(bytes, tableRecordOffset, 4);
-            var offset = BinaryParser.ReadUint32BigEndian(bytes, tableRecordOffset + 8);
+            var tag = BinaryParser.ReadAsciiString(tableRecords, tableRecordOffset, 4);
+            var offset = BinaryParser.ReadUint32BigEndian(tableRecords, tableRecordOffset + 8);
 
             if (tag == "name")
             {
                 nameTableOffset = offset;
+                nameTableLength = BinaryParser.ReadUint32BigEndian(
+                    tableRecords,
+                    tableRecordOffset + 12
+                );
             }
             else if (tag == "OS/2")
             {
                 os2TableOffset = offset;
             }
 
-            tableRecordOffset += 16;
+            tableRecordOffset += TableRecordLength;
         }
 
-        if (nameTableOffset == -1)
+        if (nameTableOffset is null)
         {
             return null;
         }
 
         var metadata = new FontMetadata();
 
-        ParseNameTable(bytes, nameTableOffset, metadata);
+        ParseNameTable(ReadBytes(stream, nameTableOffset.Value, nameTableLength), metadata);
 
         // Extract OS/2 table data if available for more accurate weight/width/style info
-        var hasOs2Data = ParseOs2Table(bytes, os2TableOffset, metadata);
+        var hasOs2Data =
+            os2TableOffset.HasValue
+            && ParseOs2Table(ReadBytes(stream, os2TableOffset.Value, Os2DataLength), metadata);
 
         // Parse style from subfamily if not already set from OS/2
         if (!hasOs2Data)
@@ -112,20 +103,34 @@ internal static class FontParser
         return !string.IsNullOrEmpty(metadata.Family) ? metadata : null;
     }
 
-    private static void ParseNameTable(
-        Span<byte> bytes,
-        long nameTableOffset,
-        FontMetadata metadata
-    )
+    private static byte[] ReadBytes(Stream stream, long offset, long length)
     {
-        var nameTablePos = (int)nameTableOffset;
-        var count = BinaryParser.ReadUint16BigEndian(bytes, nameTablePos + 2);
-        var stringDataOffset = BinaryParser.ReadUint16BigEndian(bytes, nameTablePos + 4);
+        var bytes = new byte[Math.Max(0, Math.Min(length, stream.Length - offset))];
+        stream.Seek(offset, SeekOrigin.Begin);
+
+        // A single read can return less, e.g. on network shares
+        var bytesRead = 0;
+        int read;
+        while (
+            bytesRead < bytes.Length
+            && (read = stream.Read(bytes, bytesRead, bytes.Length - bytesRead)) > 0
+        )
+        {
+            bytesRead += read;
+        }
+
+        return bytes;
+    }
+
+    private static void ParseNameTable(Span<byte> bytes, FontMetadata metadata)
+    {
+        var count = BinaryParser.ReadUint16BigEndian(bytes, 2);
+        var stringDataOffset = BinaryParser.ReadUint16BigEndian(bytes, 4);
 
         // The priority of the record each value was taken from
         var namePriorities = new Dictionary<int, int>();
 
-        var nameRecordOffset = nameTablePos + 6;
+        var nameRecordOffset = 6;
         for (var i = 0; i < count; i++, nameRecordOffset += 12)
         {
             var platformId = BinaryParser.ReadUint16BigEndian(bytes, nameRecordOffset);
@@ -147,7 +152,7 @@ internal static class FontParser
                 continue;
             }
 
-            var stringPos = (int)nameTableOffset + stringDataOffset + offset;
+            var stringPos = stringDataOffset + offset;
 
             if (stringPos + length > bytes.Length)
             {
@@ -340,15 +345,8 @@ internal static class FontParser
         return FontWidth.Medium;
     }
 
-    private static bool ParseOs2Table(Span<byte> bytes, uint? os2TableOffset, FontMetadata metadata)
+    private static bool ParseOs2Table(Span<byte> bytes, FontMetadata metadata)
     {
-        if (!os2TableOffset.HasValue)
-        {
-            return false;
-        }
-
-        var offset = (int)os2TableOffset.Value;
-
         try
         {
             // OS/2 table structure (v0+):
@@ -358,13 +356,13 @@ internal static class FontParser
             // Offset 62: fsSelection (USHORT) - contains style bits
 
             // Check if we have enough bytes for OS/2 table
-            if (offset + 64 > bytes.Length)
+            if (bytes.Length < Os2DataLength)
             {
                 return false;
             }
 
             // Read usWeightClass (offset 4 in OS/2)
-            var usWeightClass = BinaryParser.ReadUint16BigEndian(bytes, offset + 4);
+            var usWeightClass = BinaryParser.ReadUint16BigEndian(bytes, 4);
             var weight = FontWeight.Normal;
             if (usWeightClass >= 100 && usWeightClass <= 900)
             {
@@ -372,7 +370,7 @@ internal static class FontParser
             }
 
             // Read usWidthClass (offset 6 in OS/2)
-            var usWidthClass = BinaryParser.ReadUint16BigEndian(bytes, offset + 6);
+            var usWidthClass = BinaryParser.ReadUint16BigEndian(bytes, 6);
             var width = FontWidth.Medium;
             if (usWidthClass >= 1 && usWidthClass <= 9)
             {
@@ -380,7 +378,7 @@ internal static class FontParser
             }
 
             // Read fsSelection for style bits (offset 62 in OS/2)
-            var fsSelection = BinaryParser.ReadUint16BigEndian(bytes, offset + 62);
+            var fsSelection = BinaryParser.ReadUint16BigEndian(bytes, 62);
 
             // Bit 9: Oblique, Bit 6: Regular, Bit 0: Italic
             var style =
