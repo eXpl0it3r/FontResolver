@@ -9,6 +9,10 @@
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
     <PackageId>FontResolver.PdfSharp</PackageId>
     <Version>2.1.0</Version>
+    <!-- Keep it for all of 2.x, changing it breaks strong-named references on .NET Framework -->
+    <AssemblyVersion>2.1.0.0</AssemblyVersion>
+    <SignAssembly>true</SignAssembly>
+    <AssemblyOriginatorKeyFile>../FontResolver.snk</AssemblyOriginatorKeyFile>
     <Authors>Lukas Dürrenberger</Authors>
     <Company>Lukas Dürrenberger</Company>
     <Description>Font Resolver for PDFSharp provides a cross-platform font resolver to be used with PDFSharp to resolve fonts based on their font names</Description>
